@@ -1,148 +1,97 @@
 import Database from "../Database/index.js";
 import { v4 as uuidv4 } from "uuid";
+import AssignmentModel from "./model.js";
 
-export function findAssignmentsForCourse(courseId) {
-    if (!Database.Assignments) {
-        Database.Assignments = [];
+export async function findAssignmentsForCourse(courseId) {
+    try {
+        // Get all assignments from MongoDB (including the existing static ones)
+        const allAssignments = await AssignmentModel.find({ course: courseId });
+        
+        // Return all assignments from MongoDB
+        return allAssignments;
+    } catch (error) {
+        console.error("Error fetching assignments:", error);
         return [];
     }
-
-    let allAssignments = [];
-    Database.Assignments.forEach(assignmentGroup => {
-        if (assignmentGroup[courseId]) {
-            const originalAssignments = assignmentGroup[courseId].map((assignment, index) => ({
-                ...assignment,
-                _id: assignment._id || `${courseId}-assignment-${index}`,
-                course: courseId
-            }));
-            allAssignments.push(...originalAssignments);
-        }
-    });
-
-    const newFormatAssignments = Database.Assignments.filter(assignment =>
-        assignment.course === courseId && assignment._id && !assignment[courseId]
-    );
-    allAssignments.push(...newFormatAssignments);
-
-    return allAssignments;
 }
 
-export function createAssignment(assignment) {
-    if (!Database.Assignments) {
-        Database.Assignments = [];
+export async function createAssignment(assignment) {
+    try {
+        const newAssignment = {
+            ...assignment,
+            _id: uuidv4(),
+            course: assignment.course,
+            createdAt: new Date(),
+            updatedAt: new Date()
+        };
+        
+        const createdAssignment = await AssignmentModel.create(newAssignment);
+        return createdAssignment;
+    } catch (error) {
+        console.error("Error creating assignment:", error);
+        throw error;
     }
-
-    const newAssignment = {
-        ...assignment,
-        _id: uuidv4(),
-        course: assignment.course
-    };
-
-    Database.Assignments.push(newAssignment);
-    return newAssignment;
 }
 
-export function updateAssignment(assignmentId, updatedData) {
-    if (!Database.Assignments) {
-        Database.Assignments = [];
-        return { success: false, message: "No assignments found" };
-    }
-
-    let updated = false;
-
-    Database.Assignments.forEach(assignmentGroup => {
-        Object.keys(assignmentGroup).forEach(courseId => {
-            if (Array.isArray(assignmentGroup[courseId])) {
-                assignmentGroup[courseId] = assignmentGroup[courseId].map((assignment, index) => {
-                    const assignmentIdToCheck = assignment._id || `${courseId}-assignment-${index}`;
-                    if (assignmentIdToCheck === assignmentId) {
-                        updated = true;
-                        return { ...assignment, ...updatedData, _id: assignmentIdToCheck };
-                    }
-                    return assignment;
-                });
+export async function updateAssignment(assignmentId, updatedData) {
+    try {
+        // Update MongoDB assignment
+        const result = await AssignmentModel.updateOne(
+            { _id: assignmentId },
+            { 
+                $set: { 
+                    ...updatedData, 
+                    updatedAt: new Date() 
+                } 
             }
-        });
-    });
-
-    Database.Assignments = Database.Assignments.map(assignment => {
-        if (assignment._id === assignmentId) {
-            updated = true;
-            return { ...assignment, ...updatedData };
+        );
+        
+        if (result.matchedCount > 0) {
+            return { success: true, message: "Assignment updated successfully" };
+        } else {
+            return { success: false, message: "Assignment not found" };
         }
+    } catch (error) {
+        console.error("Error updating assignment:", error);
+        return { success: false, message: "Failed to update assignment" };
+    }
+}
+
+export async function deleteAssignment(assignmentId) {
+    try {
+        // Delete MongoDB assignment
+        const result = await AssignmentModel.deleteOne({ _id: assignmentId });
+        
+        if (result.deletedCount > 0) {
+            return { success: true, message: "Assignment deleted successfully" };
+        } else {
+            return { success: false, message: "Assignment not found" };
+        }
+    } catch (error) {
+        console.error("Error deleting assignment:", error);
+        return { success: false, message: "Failed to delete assignment" };
+    }
+}
+
+export async function findAssignmentById(assignmentId) {
+    try {
+        // Get assignment from MongoDB
+        const assignment = await AssignmentModel.findOne({ _id: assignmentId });
         return assignment;
-    });
-
-    if (updated) {
-        return { success: true, message: "Assignment updated successfully" };
-    } else {
-        return { success: false, message: "Assignment not found" };
-    }
-}
-
-export function deleteAssignment(assignmentId) {
-    if (!Database.Assignments) {
-        Database.Assignments = [];
-        return { success: false, message: "No assignments found" };
-    }
-
-    let deleted = false;
-
-    Database.Assignments.forEach(assignmentGroup => {
-        Object.keys(assignmentGroup).forEach(courseId => {
-            if (Array.isArray(assignmentGroup[courseId])) {
-                const originalLength = assignmentGroup[courseId].length;
-
-                assignmentGroup[courseId] = assignmentGroup[courseId].filter((assignment, index) => {
-                    const assignmentIdToCheck = assignment._id || `${courseId}-assignment-${index}`;
-                    return assignmentIdToCheck !== assignmentId;
-                });
-
-                if (assignmentGroup[courseId].length < originalLength) {
-                    deleted = true;
-                }
-            }
-        });
-    });
-
-    const initialLength = Database.Assignments.length;
-    Database.Assignments = Database.Assignments.filter((assignment) => {
-        if (typeof assignment === 'object' && !assignment._id && !assignment.course) {
-            return true;
-        }
-        return assignment._id !== assignmentId;
-    });
-
-    if (Database.Assignments.length < initialLength) {
-        deleted = true;
-    }
-
-    if (deleted) {
-        return { success: true, message: "Assignment deleted successfully" };
-    } else {
-        return { success: false, message: "Assignment not found" };
-    }
-}
-
-export function findAssignmentById(assignmentId) {
-    if (!Database.Assignments) {
+    } catch (error) {
+        console.error("Error finding assignment by ID:", error);
         return null;
     }
+}
 
-    for (const assignmentGroup of Database.Assignments) {
-        for (const courseId of Object.keys(assignmentGroup)) {
-            if (Array.isArray(assignmentGroup[courseId])) {
-                const found = assignmentGroup[courseId].find((assignment, index) => {
-                    const assignmentIdToCheck = assignment._id || `${courseId}-assignment-${index}`;
-                    return assignmentIdToCheck === assignmentId;
-                });
-                if (found) {
-                    return { ...found, _id: found._id || `${courseId}-assignment-${assignmentGroup[courseId].indexOf(found)}`, course: courseId };
-                }
-            }
-        }
+export async function findAllAssignments() {
+    try {
+        // Get all assignments from MongoDB (including the existing static ones)
+        const allAssignments = await AssignmentModel.find({});
+        
+        return allAssignments;
+    } catch (error) {
+        console.error("Error fetching all assignments:", error);
+        return [];
     }
-
-    const found = Database.Assignments.find(assignment => assignment._id === assignmentId);
-    return found || null;
 }

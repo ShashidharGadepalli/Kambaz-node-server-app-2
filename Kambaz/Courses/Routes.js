@@ -5,8 +5,8 @@ import * as enrollmentDao from "../Enrollments/dao.js";
 
 
 export default function CourseRoutes(app) {
-    app.get("/api/courses", (req, res) => {
-        const courses = dao.findAllCourses();
+    app.get("/api/courses", async (req, res) => {
+        const courses = await dao.findAllCourses();
         res.send(courses);
     });
 
@@ -20,43 +20,38 @@ export default function CourseRoutes(app) {
         res.json(enrolledCourses);
     });
 
-    app.post("/api/courses", (req, res) => {
+    app.post("/api/courses", async (req, res) => {
         const currentUser = req.session["currentUser"];
         if (!currentUser || currentUser.role !== "FACULTY") {
             res.status(403).json({ message: "Only faculty can create courses" });
             return;
         }
-        const newCourse = dao.createCourse(req.body);
-
-        res.json(newCourse);
+        const course = await dao.createCourse(req.body);
+        res.json(course);
     });
 
-    app.put("/api/courses/:courseId", (req, res) => {
+    app.put("/api/courses/:courseId", async (req, res) => {
         const currentUser = req.session["currentUser"];
         if (!currentUser || currentUser.role !== "FACULTY") {
             res.status(403).json({ message: "Only faculty can update courses" });
             return;
         }
         const { courseId } = req.params;
-        const updatedCourse = dao.updateCourse(courseId, req.body);
-        if (updatedCourse) {
-            res.json(updatedCourse);
-        } else {
-            res.status(404).json({ message: "Course not found" });
-        }
+        const status = await dao.updateCourse(courseId, req.body);
+        res.send(status);
     });
 
-    app.delete("/api/courses/:courseId", (req, res) => {
+    app.delete("/api/courses/:courseId", async (req, res) => {
         const currentUser = req.session["currentUser"];
 
 
         const { courseId } = req.params;
-        const result = dao.deleteCourse(courseId);
+        const status = await dao.deleteCourse(courseId);
 
-        if (result.success) {
-            res.status(200).json(result);
+        if (status) {
+            res.status(200).json({ message: "Course deleted successfully" });
         } else {
-            res.status(404).json(result);
+            res.status(404).json({ message: "Course not found" });
         }
     });
 
@@ -71,37 +66,44 @@ export default function CourseRoutes(app) {
         }
     });
 
-    app.get("/api/courses/:courseId/modules", (req, res) => {
-        const { courseId } = req.params;
-        const modules = modulesDao.findModulesForCourse(courseId);
-        res.json(modules);
-    });
+    // app.get("/api/courses/:courseId/modules", async (req, res) => {
+    //     try {
+    //         const { courseId } = req.params;
 
-    app.post("/api/courses/:courseId/modules", (req, res) => {
-        const { courseId } = req.params;
-        const module = {
-            ...req.body,
-            course: courseId,
-        };
-        const newModule = modulesDao.createModule(module);
-        res.send(newModule);
-    });
+    //         const modules = await modulesDao.findModulesForCourse(courseId);
 
-    app.get("/api/courses/:courseId/assignments", (req, res) => {
-        const { courseId } = req.params;
-        const assignments = assignmentsDao.findAssignmentsForCourse(courseId);
-        res.json(assignments);
-    });
+    //         res.json(modules);
+    //     } catch (error) {
+    //         console.error("Error fetching modules:", error);
+    //         res.status(500).json({ error: "Failed to fetch modules" });
+    //     }
+    // });
 
-    app.post("/api/courses/:courseId/assignments", (req, res) => {
-        const { courseId } = req.params;
-        const assignment = {
-            ...req.body,
-            course: courseId,
-        };
-        const newAssignment = assignmentsDao.createAssignment(assignment);
-        res.json(newAssignment);
-    });
+    // app.post("/api/courses/:courseId/modules", async (req, res) => {
+    //     const { courseId } = req.params;
+    //     const module = {
+    //         ...req.body,
+    //         course: courseId,
+    //     };
+    //     const newModule = await modulesDao.createModule(module);
+    //     res.send(newModule);
+    // });
+
+    // app.get("/api/courses/:courseId/assignments", (req, res) => {
+    //     const { courseId } = req.params;
+    //     const assignments = assignmentsDao.findAssignmentsForCourse(courseId);
+    //     res.json(assignments);
+    // });
+
+    // app.post("/api/courses/:courseId/assignments", (req, res) => {
+    //     const { courseId } = req.params;
+    //     const assignment = {
+    //         ...req.body,
+    //         course: courseId,
+    //     };
+    //     const newAssignment = assignmentsDao.createAssignment(assignment);
+    //     res.json(newAssignment);
+    // });
 
     // app.get("/api/users/current/courses", (req, res) => {
     //     const currentUser = req.session["currentUser"];

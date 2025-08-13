@@ -1,5 +1,6 @@
 import * as modulesDao from "./dao.js";
 import Database from "../Database/index.js";
+import model from "./model.js";
 export default function ModuleRoutes(app) {
 
 
@@ -10,6 +11,74 @@ export default function ModuleRoutes(app) {
             isArray: Array.isArray(Database.Modules),
             length: Database.Modules?.length
         });
+    });
+
+    app.get("/api/debug/mongodb-modules", async (req, res) => {
+        try {
+            const allDocs = await model.find({});
+            res.json({
+                message: "Raw MongoDB documents",
+                count: allDocs.length,
+                documents: allDocs,
+                courseId: req.query.courseId || "none"
+            });
+        } catch (error) {
+            res.status(500).json({ error: error.message });
+        }
+    });
+
+    app.get("/api/debug/course-modules/:courseId", async (req, res) => {
+        try {
+            const { courseId } = req.params;
+
+            // Test both queries
+            const newStructureModules = await model.find({ course: courseId });
+            const oldStructureModules = await model.find({ [courseId]: { $exists: true } });
+
+            res.json({
+                courseId,
+                newStructureQuery: { course: courseId },
+                newStructureResults: newStructureModules,
+                oldStructureQuery: { [courseId]: { $exists: true } },
+                oldStructureResults: oldStructureModules,
+                newStructureCount: newStructureModules.length,
+                oldStructureCount: oldStructureModules.length
+            });
+        } catch (error) {
+            res.status(500).json({ error: error.message });
+        }
+    });
+
+    app.get("/api/modules", async (req, res) => {
+        try {
+            // Get existing modules from static Database
+            let allModules = [];
+            if (Database.Modules && Database.Modules.length > 0) {
+                Object.keys(Database.Modules[0]).forEach(courseId => {
+                    const courseModules = Database.Modules[0][courseId];
+                    if (courseModules && Array.isArray(courseModules)) {
+                        const courseStaticModules = courseModules.map(module => ({
+                            _id: module.title || `static-${courseId}-${module.title}`,
+                            name: module.title,
+                            title: module.title,
+                            lessons: module.lessons || [],
+                            course: courseId,
+                            isStatic: true
+                        }));
+                        allModules.push(...courseStaticModules);
+                    }
+                });
+            }
+
+            // Get new modules from MongoDB
+            const mongoModules = await model.find({});
+            allModules.push(...mongoModules);
+
+            res.json(allModules);
+        } catch (error) {
+            console.error("Error fetching all modules:", error);
+            res.status(500).json({ error: "Failed to fetch modules" });
+        }
     });
 
     app.get("/api/courses/:courseId/modules", async (req, res) => {
@@ -24,18 +93,16 @@ export default function ModuleRoutes(app) {
     });
 
     app.post("/api/courses/:courseId/modules", async (req, res) => {
-        try {
-            const { courseId } = req.params;
-            const moduleData = { ...req.body, course: courseId };
-            const newModule = await modulesDao.createModule(moduleData);
-            res.json(newModule);
-        } catch (error) {
-            console.error("Error creating module:", error);
-            res.status(500).json({ error: "Failed to create module" });
-        }
+        const { courseId } = req.params;
+        const module = {
+            ...req.body,
+            course: courseId,
+        };
+        const newModule = await modulesDao.createModule(module);
+        res.send(newModule);
     });
 
-    app.delete("/api/modules/:moduleId", (req, res) => {
+    app.delete("/api/modules/:moduleId", async (req, res) => {
 
         const { moduleId } = req.params;
 
@@ -46,17 +113,17 @@ export default function ModuleRoutes(app) {
             });
         }
 
-        const result = modulesDao.deleteModule(moduleId);
+        const status = await modulesDao.deleteModule(moduleId);
 
-        if (result.success) {
-            res.json(result);
+        if (status.success) {
+            res.json(status);
         } else {
-            res.status(404).json(result);
+            res.status(404).json(status);
         }
     });
 
 
-    app.put("/api/modules/:moduleId", (req, res) => {
+    app.put("/api/modules/:moduleId", async (req, res) => {
 
         const { moduleId } = req.params;
 
@@ -67,12 +134,12 @@ export default function ModuleRoutes(app) {
             });
         }
 
-        const result = modulesDao.updateModule(moduleId, req.body);
+        const status = await modulesDao.updateModule(moduleId, req.body);
 
-        if (result.success) {
-            res.json(result);
+        if (status.success) {
+            res.json(status);
         } else {
-            res.status(404).json(result);
+            res.status(404).json(status);
         }
     });
 }

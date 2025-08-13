@@ -9,7 +9,11 @@ import dotenv from 'dotenv/config';
 import ModuleRoutes from "./Kambaz/Modules/routes.js";
 import AssignmentRoutes from './Kambaz/Assignments/route.js';
 import EnrollmentRoutes from './Kambaz/Enrollments/Routes.js';
+import mongoose from 'mongoose';
 
+
+const CONNECTION_STRING = process.env.MONGO_CONNECTION_STRING || 'mongodb://localhost:27017/kambaz';
+mongoose.connect(CONNECTION_STRING)
 const app = express()
 app.use(cors(
     {
